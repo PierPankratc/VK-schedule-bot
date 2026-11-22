@@ -101,6 +101,17 @@ def _page_row(
     return tuple(row)
 
 
+def _back_row(target: str) -> tuple[ButtonSpec, ...]:
+    """Ряд с кнопкой «Назад» на предыдущий шаг регистрации."""
+    return (
+        ButtonSpec(
+            "⬅️ Назад",
+            make_payload(Action.BACK, value=target),
+            "secondary",
+        ),
+    )
+
+
 def role_keyboard() -> KeyboardSpec:
     return KeyboardSpec(
         (
@@ -128,13 +139,17 @@ def faculties_keyboard(
 ) -> KeyboardSpec:
     page_items, page, total_pages = paginate(faculties, page)
     buttons = [
-        ButtonSpec(faculty.name, make_payload(Action.FACULTY, value=faculty.id))
+        ButtonSpec(
+            faculty.name,
+            make_payload(Action.FACULTY, value=faculty.id, page=page),
+        )
         for faculty in page_items
     ]
     rows = _rows_of(buttons)
     nav = _page_row("faculties", page, total_pages)
     if nav:
         rows.append(nav)
+    rows.append(_back_row("role"))
     return KeyboardSpec(tuple(rows))
 
 
@@ -147,7 +162,9 @@ def levels_keyboard(levels: Sequence[EducationLevel]) -> KeyboardSpec:
         )
         for level in levels
     ]
-    return KeyboardSpec(tuple(_rows_of(buttons)))
+    rows = _rows_of(buttons)
+    rows.append(_back_row("faculties"))
+    return KeyboardSpec(tuple(rows))
 
 
 def courses_keyboard(courses: Sequence[int]) -> KeyboardSpec:
@@ -155,7 +172,9 @@ def courses_keyboard(courses: Sequence[int]) -> KeyboardSpec:
         ButtonSpec(f"{course} курс", make_payload(Action.COURSE, value=course))
         for course in courses
     ]
-    return KeyboardSpec(tuple(_rows_of(buttons)))
+    rows = _rows_of(buttons)
+    rows.append(_back_row("levels"))
+    return KeyboardSpec(tuple(rows))
 
 
 def groups_keyboard(groups: Sequence[Group], page: int = 0) -> KeyboardSpec:
@@ -168,6 +187,7 @@ def groups_keyboard(groups: Sequence[Group], page: int = 0) -> KeyboardSpec:
     nav = _page_row("groups", page, total_pages)
     if nav:
         rows.append(nav)
+    rows.append(_back_row("courses"))
     return KeyboardSpec(tuple(rows))
 
 
@@ -181,6 +201,7 @@ def teachers_keyboard(teachers: Sequence[Teacher], page: int = 0) -> KeyboardSpe
     nav = _page_row("teachers", page, total_pages)
     if nav:
         rows.append(nav)
+    rows.append(_back_row("role"))
     return KeyboardSpec(tuple(rows))
 
 

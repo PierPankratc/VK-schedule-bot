@@ -49,6 +49,7 @@ _ONBOARDING_ACTIONS = frozenset(
         Action.GROUP,
         Action.TEACHER,
         Action.PAGE,
+        Action.BACK,
     }
 )
 
@@ -130,6 +131,8 @@ class BotCore:
             return await self._on_teacher(vk_id, decoded)
         if action is Action.PAGE:
             return await self._on_page(vk_id, decoded)
+        if action is Action.BACK:
+            return await self._on_back(vk_id, decoded)
         if action is Action.TODAY:
             return await self._on_schedule(vk_id, profile, "today")
         if action is Action.TOMORROW:
@@ -182,6 +185,9 @@ class BotCore:
         if faculty is None:
             return Reply(INVALID_INPUT)
 
+        selected_page = (
+            payload.page if payload.page is not None else draft.faculty_page
+        )
         draft = draft.model_copy(
             update={
                 "faculty_id": faculty.id,
@@ -189,15 +195,20 @@ class BotCore:
                 "level": None,
                 "course": None,
                 "page": 0,
+                "faculty_page": selected_page,
             }
         )
         await self._drafts.save(vk_id, draft)
+        return await self._show_levels(draft)
 
-        levels = await self._catalog.get_levels(faculty.id)
+    async def _show_levels(self, draft: OnboardingDraft) -> Reply:
+        if draft.faculty_id is None or draft.faculty_name is None:
+            return Reply(INVALID_INPUT)
+        levels = await self._catalog.get_levels(draft.faculty_id)
         if not levels:
             return Reply("Для этого института нет учебных групп.", ui.role_keyboard())
         return Reply(
-            f"{faculty.name}\nВыберите ступень обучения 👇",
+            f"{draft.faculty_name}\nВыберите ступень обучения 👇",
             ui.levels_keyboard(levels),
         )
 
@@ -215,7 +226,12 @@ class BotCore:
             update={"level": level.value, "course": None, "page": 0}
         )
         await self._drafts.save(vk_id, draft)
+        return await self._show_courses(draft)
 
+    async def _show_courses(self, draft: OnboardingDraft) -> Reply:
+        if draft.faculty_id is None or draft.level is None:
+            return Reply(INVALID_INPUT)
+        level = EducationLevel(draft.level)
         courses = await self._catalog.get_courses(draft.faculty_id, level)
         if not courses:
             return Reply("Курсы не найдены.")
@@ -235,19 +251,29 @@ class BotCore:
         ):
             return await self._start_onboarding(vk_id)
 
-        level = EducationLevel(draft.level)
         draft = draft.model_copy(update={"course": course, "page": 0})
         await self._drafts.save(vk_id, draft)
+        return await self._show_groups(draft, 0)
 
+    async def _show_groups(
+        self, draft: OnboardingDraft, page: int = 0
+    ) -> Reply:
+        if (
+            draft.faculty_id is None
+            or draft.level is None
+            or draft.course is None
+        ):
+            return Reply(INVALID_INPUT)
+        level = EducationLevel(draft.level)
         groups = await self._catalog.get_groups_for(
-            draft.faculty_id, level, course
+            draft.faculty_id, level, draft.course
         )
         if not groups:
             return Reply("Группы не найдены.")
         return Reply(
-            f"{draft.faculty_name} · {level.title} · {course} курс\n"
+            f"{draft.faculty_name} · {level.title} · {draft.course} курс\n"
             "Выберите группу 👇",
-            ui.groups_keyboard(groups, 0),
+            ui.groups_keyboard(groups, page),
         )
 
     async def _on_group(self, vk_id: int, payload: Payload) -> Reply:
@@ -351,20 +377,53 @@ class BotCore:
         if name == "faculties":
             return await self._show_faculties(vk_id, page)
         if name == "groups":
-            if (
-                draft.faculty_id is None
-                or draft.level is None
-                or draft.course is None
-            ):
-                return await self._start_onboarding(vk_id)
-            groups = await self._catalog.get_groups_for(
-                draft.faculty_id, EducationLevel(draft.level), draft.course
-            )
-            return Reply("Выберите группу 👇", ui.groups_keyboard(groups, page))
+            return await self._show_groups(draft, page)
         if name == "teachers":
             if draft.teacher_query is None:
                 return Reply(TEACHER_PROMPT)
             return await self._show_teachers(draft.teacher_query, page)
+        return Reply(INVALID_INPUT)
+
+    async def _on_back(self, vk_id: int, payload: Payload) -> Reply:
+        """Возвращает пользователя на предыдущий шаг регистрации."""
+        draft = await self._drafts.get(vk_id)
+        if draft is None:
+            return await self._start_onboarding(vk_id)
+
+        target = str(payload.value or "")
+        if target == "role" or draft.role != Role.STUDENT.value:
+            return await self._start_onboarding(vk_id)
+
+        if target == "faculties":
+            page = draft.faculty_page
+            draft = draft.model_copy(
+                update={
+                    "faculty_id": None,
+                    "faculty_name": None,
+                    "level": None,
+                    "course": None,
+                    "page": 0,
+                }
+            )
+            await self._drafts.save(vk_id, draft)
+            return await self._show_faculties(vk_id, page)
+
+        if target == "levels":
+            if draft.faculty_id is None or draft.faculty_name is None:
+                return await self._start_onboarding(vk_id)
+            draft = draft.model_copy(
+                update={"level": None, "course": None, "page": 0}
+            )
+            await self._drafts.save(vk_id, draft)
+            return await self._show_levels(draft)
+
+        if target == "courses":
+            if draft.faculty_id is None or draft.level is None:
+                return await self._start_onboarding(vk_id)
+            draft = draft.model_copy(update={"course": None, "page": 0})
+            await self._drafts.save(vk_id, draft)
+            return await self._show_courses(draft)
+
         return Reply(INVALID_INPUT)
 
     async def _on_schedule(

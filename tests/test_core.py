@@ -136,6 +136,53 @@ async def test_student_flow_saves_profile() -> None:
     assert profile.group_id == 8948
 
 
+async def test_student_onboarding_back_navigation() -> None:
+    core, _ = make_core()
+
+    await core.handle(1, None, None)
+    reply = await core.handle(1, None, make_payload(Action.ROLE, value="student"))
+    assert kb_actions(reply) == {Action.FACULTY, Action.BACK}
+
+    reply = await core.handle(1, None, make_payload(Action.FACULTY, value=36))
+    assert kb_actions(reply) == {Action.LEVEL, Action.BACK}
+
+    reply = await core.handle(1, None, make_payload(Action.BACK, value="faculties"))
+    assert kb_actions(reply) == {Action.FACULTY, Action.BACK}
+
+    await core.handle(1, None, make_payload(Action.FACULTY, value=36))
+    await core.handle(1, None, make_payload(Action.LEVEL, value="bachelor"))
+    reply = await core.handle(1, None, make_payload(Action.COURSE, value=1))
+    assert kb_actions(reply) == {Action.GROUP, Action.BACK}
+
+    reply = await core.handle(1, None, make_payload(Action.BACK, value="courses"))
+    assert kb_actions(reply) == {Action.COURSE, Action.BACK}
+
+    reply = await core.handle(1, None, make_payload(Action.BACK, value="levels"))
+    assert kb_actions(reply) == {Action.LEVEL, Action.BACK}
+
+    reply = await core.handle(1, None, make_payload(Action.BACK, value="faculties"))
+    assert kb_actions(reply) == {Action.FACULTY, Action.BACK}
+
+    reply = await core.handle(1, None, make_payload(Action.BACK, value="role"))
+    assert reply.keyboard is not None
+    values = {decode_payload(b.payload).value for b in reply.keyboard.buttons()}
+    assert values == {"student", "teacher"}
+
+
+async def test_teacher_selection_back_returns_to_role() -> None:
+    core, _ = make_core()
+
+    await core.handle(2, None, None)
+    await core.handle(2, None, make_payload(Action.ROLE, value="teacher"))
+    await core.handle(2, "адеева", None)
+
+    reply = await core.handle(2, None, make_payload(Action.BACK, value="role"))
+
+    assert reply.keyboard is not None
+    values = {decode_payload(b.payload).value for b in reply.keyboard.buttons()}
+    assert values == {"student", "teacher"}
+
+
 async def test_teacher_flow() -> None:
     core, repo = make_core()
 

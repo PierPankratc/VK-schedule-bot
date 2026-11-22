@@ -21,6 +21,16 @@ def _action(button) -> Action | None:
     return payload.action if payload else None
 
 
+def _back_value(keyboard) -> str | int | None:
+    backs = [
+        button for button in keyboard.buttons() if _action(button) is Action.BACK
+    ]
+    assert len(backs) == 1
+    payload = decode_payload(backs[0].payload)
+    assert payload is not None
+    return payload.value
+
+
 def test_role_keyboard_payloads() -> None:
     keyboard = role_keyboard()
     payloads = [decode_payload(button.payload) for button in keyboard.buttons()]
@@ -77,10 +87,19 @@ def test_groups_and_teachers_keyboards() -> None:
 
 def test_levels_courses_menu() -> None:
     levels = levels_keyboard([EducationLevel.BACHELOR, EducationLevel.MAGISTRACY])
-    assert [button.text for button in levels.buttons()] == ["Бакалавриат", "Магистратура"]
+    assert [button.text for button in levels.buttons()] == [
+        "Бакалавриат",
+        "Магистратура",
+        "⬅️ Назад",
+    ]
 
     courses = courses_keyboard([1, 2, 3])
-    assert [button.text for button in courses.buttons()] == ["1 курс", "2 курс", "3 курс"]
+    assert [button.text for button in courses.buttons()] == [
+        "1 курс",
+        "2 курс",
+        "3 курс",
+        "⬅️ Назад",
+    ]
 
     menu = main_menu_keyboard()
     actions = {_action(button) for button in menu.buttons()}
@@ -91,6 +110,31 @@ def test_levels_courses_menu() -> None:
         Action.NEXT_WEEK,
         Action.CHANGE,
     }
+
+
+def test_back_buttons_point_to_previous_steps() -> None:
+    faculties = faculties_keyboard([Faculty(id=36, name="ИВИТШ")])
+    assert _back_value(faculties) == "role"
+
+    levels = levels_keyboard([EducationLevel.BACHELOR])
+    assert _back_value(levels) == "faculties"
+
+    courses = courses_keyboard([1])
+    assert _back_value(courses) == "levels"
+
+    groups = groups_keyboard(
+        [
+            Group(
+                id=8948,
+                name="26-ПМбо-1",
+                course=1,
+                faculty_id=36,
+                faculty_name="ИВИТШ",
+                education_level=EducationLevel.BACHELOR,
+            )
+        ]
+    )
+    assert _back_value(groups) == "courses"
 
 
 def test_main_menu_rows_layout() -> None:

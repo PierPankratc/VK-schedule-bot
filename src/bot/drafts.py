@@ -28,6 +28,7 @@ class OnboardingDraft(BaseModel):
     course: int | None = None
     teacher_query: str | None = None
     page: int = 0
+    faculty_page: int = 0
 
 
 class DraftStore(Protocol):

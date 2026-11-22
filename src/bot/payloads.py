@@ -28,6 +28,7 @@ class Action(str, Enum):
     GROUP = "group"
     TEACHER = "teacher"
     PAGE = "page"
+    BACK = "back"
     TODAY = "today"
     TOMORROW = "tomorrow"
     WEEK = "week"
