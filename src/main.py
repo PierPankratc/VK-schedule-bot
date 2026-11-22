@@ -8,10 +8,12 @@ from src.bot.bot import build_bot
 from src.bot.core import BotCore
 from src.bot.drafts import SqliteDrafts
 from src.config import get_settings
+from src.db.analytics_repository import AnalyticsRepository
 from src.db.repository import UserRepository
 from src.db.schedule_repository import ScheduleRepository
 from src.db.sqlite_db import SqliteDatabase
 from src.monitoring import alive_loop, heartbeat_loop, setup_sentry
+from src.services.analytics_service import AnalyticsService
 from src.services.catalog_service import CatalogService
 from src.services.rate_limiter import InMemoryCounterStore, RateLimiter
 from src.services.schedule_service import ScheduleService
@@ -42,6 +44,7 @@ async def run() -> None:
 
     schedule_repository = ScheduleRepository(database.session_factory)
     user_repository = UserRepository(database.session_factory)
+    analytics_repository = AnalyticsRepository(database.session_factory)
     drafts = SqliteDrafts(database.session_factory, ttl=settings.onboarding_ttl)
     rate_limiter = RateLimiter(
         InMemoryCounterStore(),
@@ -51,6 +54,15 @@ async def run() -> None:
 
     catalog = CatalogService(schedule_repository)
     schedules = ScheduleService(schedule_repository, timezone=settings.timezone)
+    analytics = AnalyticsService(
+        analytics_repository,
+        user_repository,
+        schedule_repository,
+        timezone=settings.timezone,
+        admin_id=settings.admin_id,
+    )
+    if settings.admin_id:
+        logger.info("Админ-панель включена")
 
     stats = await schedule_repository.stats()
     logger.info(
@@ -90,7 +102,13 @@ async def run() -> None:
             )
 
         core = BotCore(
-            catalog, schedules, user_repository, drafts, rate_limiter
+            catalog,
+            schedules,
+            user_repository,
+            drafts,
+            rate_limiter,
+            admin_id=settings.admin_id,
+            analytics=analytics,
         )
         bot = build_bot(settings.vk_bot_token, core)
 

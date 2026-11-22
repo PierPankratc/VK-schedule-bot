@@ -35,6 +35,7 @@ class Action(str, Enum):
     NEXT_WEEK = "next_week"
     CHANGE = "change"
     MENU = "menu"
+    ADMIN = "admin"
 
 
 class Payload(BaseModel):

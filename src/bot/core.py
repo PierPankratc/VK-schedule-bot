@@ -39,6 +39,8 @@ TEACHER_PROMPT = (
     "Введите фамилию преподавателя сообщением.\n"
     "Например: «Адеева» или «Адеева Татьяна Николаевна»."
 )
+ADMIN_MENU_TEXT = "🛠 Админ-панель\nВыберите отчёт 👇"
+ADMIN_UNAVAILABLE = "📊 Статистика сейчас недоступна."
 
 _ONBOARDING_ACTIONS = frozenset(
     {
@@ -72,12 +74,17 @@ class BotCore:
         repository: UserRepository,
         drafts: DraftStore,
         rate_limiter: Any | None = None,
+        *,
+        admin_id: int = 0,
+        analytics: Any | None = None,
     ) -> None:
         self._catalog = catalog
         self._schedules = schedules
         self._repository = repository
         self._drafts = drafts
         self._rate_limiter = rate_limiter
+        self._admin_id = max(0, admin_id)
+        self._analytics = analytics
 
     async def handle(
         self,
@@ -104,18 +111,27 @@ class BotCore:
 
         decoded = decode_payload(payload)
         profile = await self._repository.get(vk_id)
+        draft: OnboardingDraft | None = None
+        if profile is None:
+            draft = await self._drafts.get(vk_id)
+
+        await self._record_event(
+            vk_id, self._event_name(decoded, text, draft)
+        )
 
         if decoded is None:
             if profile is not None:
-                return Reply(MAIN_MENU_HINT, ui.main_menu_keyboard())
-            draft = await self._drafts.get(vk_id)
+                return Reply(MAIN_MENU_HINT, self._main_menu(vk_id))
             if draft is not None and draft.role == Role.TEACHER.value:
                 return await self._handle_teacher_query(vk_id, text or "")
             return await self._start_onboarding(vk_id, greeting=draft is None)
 
         action = decoded.action
         if profile is not None and action in _ONBOARDING_ACTIONS:
-            return Reply(MAIN_MENU_HINT, ui.main_menu_keyboard())
+            return Reply(MAIN_MENU_HINT, self._main_menu(vk_id))
+
+        if action is Action.ADMIN:
+            return await self._on_admin(vk_id, decoded)
 
         if action is Action.ROLE:
             return await self._on_role(vk_id, decoded)
@@ -147,13 +163,40 @@ class BotCore:
             return await self._on_menu(vk_id, profile)
         return Reply(INVALID_INPUT)
 
+    # --- администратор и телеметрия ---
+
+    def _is_admin(self, vk_id: int) -> bool:
+        return self._admin_id > 0 and vk_id == self._admin_id
+
+    def _main_menu(self, vk_id: int) -> ui.KeyboardSpec:
+        return ui.main_menu_keyboard(show_admin=self._is_admin(vk_id))
+
+    def _role_keyboard(self, vk_id: int) -> ui.KeyboardSpec:
+        return ui.role_keyboard(show_admin=self._is_admin(vk_id))
+
+    async def _record_event(self, vk_id: int, action: str) -> None:
+        if self._analytics is not None:
+            await self._analytics.record(vk_id, action)
+
+    @staticmethod
+    def _event_name(
+        decoded: Payload | None,
+        text: str | None,
+        draft: OnboardingDraft | None,
+    ) -> str:
+        if decoded is not None:
+            return decoded.action.value
+        if draft is not None and draft.role == Role.TEACHER.value:
+            return "teacher_query"
+        return "text" if text else "start"
+
     # --- сценарий регистрации ---
 
     async def _start_onboarding(self, vk_id: int, *, greeting: bool = False) -> Reply:
         await self._drafts.clear(vk_id)
         await self._drafts.save(vk_id, OnboardingDraft())
         text = WELCOME if greeting else "Кто вы? Выберите роль 👇"
-        return Reply(text, ui.role_keyboard())
+        return Reply(text, self._role_keyboard(vk_id))
 
     async def _on_role(self, vk_id: int, payload: Payload) -> Reply:
         role = payload.value
@@ -199,14 +242,17 @@ class BotCore:
             }
         )
         await self._drafts.save(vk_id, draft)
-        return await self._show_levels(draft)
+        return await self._show_levels(draft, vk_id)
 
-    async def _show_levels(self, draft: OnboardingDraft) -> Reply:
+    async def _show_levels(self, draft: OnboardingDraft, vk_id: int) -> Reply:
         if draft.faculty_id is None or draft.faculty_name is None:
             return Reply(INVALID_INPUT)
         levels = await self._catalog.get_levels(draft.faculty_id)
         if not levels:
-            return Reply("Для этого института нет учебных групп.", ui.role_keyboard())
+            return Reply(
+                "Для этого института нет учебных групп.",
+                self._role_keyboard(vk_id),
+            )
         return Reply(
             f"{draft.faculty_name}\nВыберите ступень обучения 👇",
             ui.levels_keyboard(levels),
@@ -308,9 +354,10 @@ class BotCore:
         )
         await self._repository.save(profile)
         await self._drafts.clear(vk_id)
+        await self._record_event(vk_id, "registration_done")
         return Reply(
             f"✅ Готово! Ваша группа: {group.name}.\n{MAIN_MENU_HINT}",
-            ui.main_menu_keyboard(),
+            self._main_menu(vk_id),
         )
 
     async def _on_teacher(self, vk_id: int, payload: Payload) -> Reply:
@@ -338,9 +385,10 @@ class BotCore:
         )
         await self._repository.save(profile)
         await self._drafts.clear(vk_id)
+        await self._record_event(vk_id, "registration_done")
         return Reply(
             f"✅ Готово! {teacher.name}.\n{MAIN_MENU_HINT}",
-            ui.main_menu_keyboard(),
+            self._main_menu(vk_id),
         )
 
     async def _handle_teacher_query(self, vk_id: int, text: str) -> Reply:
@@ -415,7 +463,7 @@ class BotCore:
                 update={"level": None, "course": None, "page": 0}
             )
             await self._drafts.save(vk_id, draft)
-            return await self._show_levels(draft)
+            return await self._show_levels(draft, vk_id)
 
         if target == "courses":
             if draft.faculty_id is None or draft.level is None:
@@ -425,6 +473,30 @@ class BotCore:
             return await self._show_courses(draft)
 
         return Reply(INVALID_INPUT)
+
+    async def _on_admin(self, vk_id: int, payload: Payload) -> Reply:
+        """Админ-панель: доступ только для пользователя с ADMIN_ID."""
+        if not self._is_admin(vk_id):
+            logger.warning("Отказ в доступе к админ-панели vk_id=%s", vk_id)
+            profile = await self._repository.get(vk_id)
+            return await self._on_menu(vk_id, profile)
+
+        if self._analytics is None:
+            return Reply(ADMIN_UNAVAILABLE, self._main_menu(vk_id))
+
+        value = str(payload.value or "menu")
+        if value == "menu":
+            return Reply(ADMIN_MENU_TEXT, ui.admin_menu_keyboard())
+        if value in ("today", "week", "month", "all"):
+            text = await self._analytics.overview_text(value)
+            return Reply(text, ui.admin_menu_keyboard())
+        if value == "users":
+            text = await self._analytics.users_text()
+            return Reply(text, ui.admin_menu_keyboard())
+        if value == "schedule":
+            text = await self._analytics.schedule_text()
+            return Reply(text, ui.admin_menu_keyboard())
+        return Reply(INVALID_INPUT, ui.admin_menu_keyboard())
 
     async def _on_schedule(
         self,
@@ -461,20 +533,22 @@ class BotCore:
             text = await self._schedules.week_text(
                 role, target, self._schedules.today(), title
             )
-        return Reply(text, ui.main_menu_keyboard())
+        return Reply(text, self._main_menu(vk_id))
 
     async def _on_change(self, vk_id: int) -> Reply:
         await self._repository.reset(vk_id)
         await self._drafts.clear(vk_id)
         await self._drafts.save(vk_id, OnboardingDraft())
+        await self._record_event(vk_id, "profile_reset")
         return Reply(
-            "Профиль сброшен. Кто вы? Выберите роль 👇", ui.role_keyboard()
+            "Профиль сброшен. Кто вы? Выберите роль 👇",
+            self._role_keyboard(vk_id),
         )
 
     async def _on_menu(self, vk_id: int, profile: UserProfile | None) -> Reply:
         if profile is None:
             return await self._start_onboarding(vk_id)
-        return Reply(MAIN_MENU_HINT, ui.main_menu_keyboard())
+        return Reply(MAIN_MENU_HINT, self._main_menu(vk_id))
 
 
 def _as_int(value: object) -> int | None:

@@ -5,6 +5,7 @@ from src.bot.payloads import Action, decode_payload
 from src.bot.ui import (
     MAX_BUTTONS_PER_ROW,
     MAX_ROWS,
+    admin_menu_keyboard,
     courses_keyboard,
     faculties_keyboard,
     groups_keyboard,
@@ -38,6 +39,24 @@ def test_role_keyboard_payloads() -> None:
     assert all(payload is not None for payload in payloads)
     assert {payload.value for payload in payloads if payload} == {"student", "teacher"}
     assert all(_action(button) is Action.ROLE for button in keyboard.buttons())
+
+
+def test_admin_keyboards() -> None:
+    role = role_keyboard(show_admin=True)
+    assert Action.ADMIN in {_action(button) for button in role.buttons()}
+
+    menu = main_menu_keyboard(show_admin=True)
+    assert Action.ADMIN in {_action(button) for button in menu.buttons()}
+
+    panel = admin_menu_keyboard()
+    actions = {_action(button) for button in panel.buttons()}
+    assert actions == {Action.ADMIN, Action.MENU}
+    admin_values = {
+        decode_payload(button.payload).value
+        for button in panel.buttons()
+        if _action(button) is Action.ADMIN
+    }
+    assert admin_values == {"today", "week", "month", "all", "users", "schedule"}
 
 
 def test_paginate_clamps() -> None:

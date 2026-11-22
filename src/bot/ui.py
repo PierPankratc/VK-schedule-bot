@@ -112,25 +112,37 @@ def _back_row(target: str) -> tuple[ButtonSpec, ...]:
     )
 
 
-def role_keyboard() -> KeyboardSpec:
-    return KeyboardSpec(
-        (
-            (
-                ButtonSpec(
-                    "👨‍🎓 Студент",
-                    make_payload(Action.ROLE, value="student"),
-                    "primary",
-                ),
-            ),
-            (
-                ButtonSpec(
-                    "👨‍🏫 Преподаватель",
-                    make_payload(Action.ROLE, value="teacher"),
-                    "primary",
-                ),
-            ),
-        )
+def _admin_row() -> tuple[ButtonSpec, ...]:
+    """Ряд с кнопкой входа в админ-панель."""
+    return (
+        ButtonSpec(
+            "🛠 Админ-панель",
+            make_payload(Action.ADMIN, value="menu"),
+            "primary",
+        ),
     )
+
+
+def role_keyboard(show_admin: bool = False) -> KeyboardSpec:
+    rows = [
+        (
+            ButtonSpec(
+                "👨‍🎓 Студент",
+                make_payload(Action.ROLE, value="student"),
+                "primary",
+            ),
+        ),
+        (
+            ButtonSpec(
+                "👨‍🏫 Преподаватель",
+                make_payload(Action.ROLE, value="teacher"),
+                "primary",
+            ),
+        ),
+    ]
+    if show_admin:
+        rows.append(_admin_row())
+    return KeyboardSpec(tuple(rows))
 
 
 def faculties_keyboard(
@@ -205,25 +217,75 @@ def teachers_keyboard(teachers: Sequence[Teacher], page: int = 0) -> KeyboardSpe
     return KeyboardSpec(tuple(rows))
 
 
-def main_menu_keyboard() -> KeyboardSpec:
+def main_menu_keyboard(show_admin: bool = False) -> KeyboardSpec:
+    rows = [
+        (
+            ButtonSpec("📅 На сегодня", make_payload(Action.TODAY), "primary"),
+            ButtonSpec("📆 На завтра", make_payload(Action.TOMORROW), "primary"),
+        ),
+        (
+            ButtonSpec("🗓 На эту неделю", make_payload(Action.WEEK), "primary"),
+            ButtonSpec(
+                "⏭ На следующую неделю",
+                make_payload(Action.NEXT_WEEK),
+                "primary",
+            ),
+        ),
+        (
+            ButtonSpec(
+                "🔄 Сменить группу / профиль",
+                make_payload(Action.CHANGE),
+                "secondary",
+            ),
+        ),
+    ]
+    if show_admin:
+        rows.append(_admin_row())
+    return KeyboardSpec(tuple(rows))
+
+
+def admin_menu_keyboard() -> KeyboardSpec:
+    """Клавиатура админ-панели: отчёты и возврат в меню."""
     return KeyboardSpec(
         (
             (
-                ButtonSpec("📅 На сегодня", make_payload(Action.TODAY), "primary"),
-                ButtonSpec("📆 На завтра", make_payload(Action.TOMORROW), "primary"),
-            ),
-            (
-                ButtonSpec("🗓 На эту неделю", make_payload(Action.WEEK), "primary"),
                 ButtonSpec(
-                    "⏭ На следующую неделю",
-                    make_payload(Action.NEXT_WEEK),
+                    "📊 Сегодня",
+                    make_payload(Action.ADMIN, value="today"),
+                    "primary",
+                ),
+                ButtonSpec(
+                    "📈 7 дней",
+                    make_payload(Action.ADMIN, value="week"),
                     "primary",
                 ),
             ),
             (
                 ButtonSpec(
-                    "🔄 Сменить группу / профиль",
-                    make_payload(Action.CHANGE),
+                    "📈 30 дней",
+                    make_payload(Action.ADMIN, value="month"),
+                    "primary",
+                ),
+                ButtonSpec(
+                    "📈 Всё время",
+                    make_payload(Action.ADMIN, value="all"),
+                    "primary",
+                ),
+            ),
+            (
+                ButtonSpec(
+                    "👥 Пользователи",
+                    make_payload(Action.ADMIN, value="users"),
+                ),
+                ButtonSpec(
+                    "🗓 База расписания",
+                    make_payload(Action.ADMIN, value="schedule"),
+                ),
+            ),
+            (
+                ButtonSpec(
+                    "⬅️ Назад",
+                    make_payload(Action.MENU),
                     "secondary",
                 ),
             ),

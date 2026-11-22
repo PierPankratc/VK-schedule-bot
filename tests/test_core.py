@@ -80,14 +80,44 @@ class FakeRepository:
         self.data.pop(vk_id, None)
 
 
+class FakeAnalytics:
+    def __init__(self) -> None:
+        self.events: list[tuple[int, str]] = []
+
+    async def record(self, vk_id: int, action: str) -> None:
+        self.events.append((vk_id, action))
+
+    async def overview_text(self, period: str) -> str:
+        return f"STATS {period}"
+
+    async def users_text(self) -> str:
+        return "USERS REPORT"
+
+    async def schedule_text(self) -> str:
+        return "SCHEDULE REPORT"
+
+
 class DenyLimiter:
     async def allow(self, key: str) -> bool:
         return False
 
 
-def make_core(limiter=None):
+def make_core(
+    limiter=None,
+    *,
+    admin_id: int = 0,
+    analytics=None,
+):
     repo = FakeRepository()
-    core = BotCore(FakeCatalog(), FakeSchedules(), repo, InMemoryDrafts(), limiter)
+    core = BotCore(
+        FakeCatalog(),
+        FakeSchedules(),
+        repo,
+        InMemoryDrafts(),
+        limiter,
+        admin_id=admin_id,
+        analytics=analytics,
+    )
     return core, repo
 
 
@@ -103,6 +133,92 @@ async def test_new_user_sees_role_keyboard() -> None:
     assert reply.keyboard is not None
     values = {decode_payload(b.payload).value for b in reply.keyboard.buttons()}
     assert values == {"student", "teacher"}
+
+
+async def test_admin_button_only_for_admin_id() -> None:
+    fake = FakeAnalytics()
+    core, repo = make_core(admin_id=42, analytics=fake)
+
+    reply = await core.handle(42, None, None)
+    assert Action.ADMIN in kb_actions(reply)
+
+    await repo.save(
+        UserProfile(vk_id=42, role="student", group_id=1, group_name="Группа")
+    )
+    reply = await core.handle(42, None, make_payload(Action.MENU))
+    assert Action.ADMIN in kb_actions(reply)
+
+    other_core, _ = make_core(admin_id=42, analytics=FakeAnalytics())
+    reply = await other_core.handle(43, None, None)
+    assert Action.ADMIN not in kb_actions(reply)
+
+
+async def test_admin_panel_rejects_non_admin() -> None:
+    core, _ = make_core(admin_id=42, analytics=FakeAnalytics())
+
+    reply = await core.handle(43, None, make_payload(Action.ADMIN, value="today"))
+
+    assert "STATS" not in reply.text
+    assert Action.ADMIN not in kb_actions(reply)
+
+
+async def test_admin_panel_reports() -> None:
+    core, repo = make_core(admin_id=42, analytics=FakeAnalytics())
+    await repo.save(
+        UserProfile(vk_id=42, role="student", group_id=1, group_name="Группа")
+    )
+
+    reply = await core.handle(42, None, make_payload(Action.ADMIN, value="menu"))
+    assert "Админ-панель" in reply.text
+    assert Action.ADMIN in kb_actions(reply)
+    assert Action.MENU in kb_actions(reply)
+
+    reply = await core.handle(42, None, make_payload(Action.ADMIN, value="week"))
+    assert reply.text == "STATS week"
+
+    users = await core.handle(
+        42, None, make_payload(Action.ADMIN, value="users")
+    )
+    assert users.text == "USERS REPORT"
+
+    schedule = await core.handle(
+        42, None, make_payload(Action.ADMIN, value="schedule")
+    )
+    assert schedule.text == "SCHEDULE REPORT"
+
+
+async def test_usage_events_are_recorded() -> None:
+    fake = FakeAnalytics()
+    core, _ = make_core(analytics=fake)
+
+    await core.handle(1, None, None)
+    await core.handle(1, None, make_payload(Action.ROLE, value="student"))
+    await core.handle(1, None, make_payload(Action.FACULTY, value=36))
+    await core.handle(1, None, make_payload(Action.LEVEL, value="bachelor"))
+    await core.handle(1, None, make_payload(Action.COURSE, value=1))
+    await core.handle(1, None, make_payload(Action.GROUP, value=8948))
+
+    assert fake.events[:5] == [
+        (1, "start"),
+        (1, "role"),
+        (1, "faculty"),
+        (1, "level"),
+        (1, "course"),
+    ]
+    assert (1, "group") in fake.events
+    assert (1, "registration_done") in fake.events
+
+
+async def test_profile_reset_event_is_recorded() -> None:
+    fake = FakeAnalytics()
+    core, repo = make_core(analytics=fake)
+    await repo.save(
+        UserProfile(vk_id=6, role="student", group_id=1, group_name="Группа")
+    )
+
+    await core.handle(6, None, make_payload(Action.CHANGE))
+
+    assert (6, "profile_reset") in fake.events
 
 
 async def test_student_flow_saves_profile() -> None:

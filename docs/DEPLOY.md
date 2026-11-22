@@ -82,6 +82,7 @@ HEARTBEAT_URL=<ping url healthchecks.io или пусто>
 ```
 
 Опционально: `SQLITE_DB_PATH=/app/data/bot.db` (значение по умолчанию в compose),
+`ADMIN_ID=<ваш VK ID>` — включает кнопку «Админ-панель» со статистикой,
 `EIOS_PROXY_URL=...` — только для CLI-синхронизации.
 
 > `.env` не должен попадать в git. Вся информация хранится в одной SQLite-базе

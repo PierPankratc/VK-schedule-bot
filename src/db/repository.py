@@ -7,13 +7,28 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.db.models import User
 
 ALLOWED_ROLES = frozenset({"student", "teacher"})
+
+
+@dataclass(frozen=True)
+class UsersSummary:
+    """Агрегированная сводка по профилям пользователей."""
+
+    total: int
+    students: int
+    teachers: int
+    new_users: int
+    top_groups: tuple[tuple[str, int], ...]
+    top_faculties: tuple[tuple[str, int], ...]
 
 
 class UserProfile(BaseModel):
@@ -60,6 +75,73 @@ class UserRepository:
                 await session.scalars(select(User).order_by(User.vk_id))
             ).all()
             return [self._to_profile(user) for user in users]
+
+    async def count_created_since(self, since: datetime | None = None) -> int:
+        """Количество профилей, созданных начиная с указанного времени."""
+        stmt = select(func.count()).select_from(User)
+        if since is not None:
+            stmt = stmt.where(User.created_at >= since)
+        async with self._session_factory() as session:
+            return int(await session.scalar(stmt) or 0)
+
+    async def summary(
+        self,
+        since: datetime | None = None,
+        limit: int = 5,
+    ) -> UsersSummary:
+        """Сводка по пользователям: роли, новые, топ групп и институтов."""
+        async with self._session_factory() as session:
+            role_rows = (
+                await session.execute(
+                    select(User.role, func.count()).group_by(User.role)
+                )
+            ).all()
+            roles = {str(role): int(count) for role, count in role_rows}
+            total = sum(roles.values())
+
+            if since is None:
+                new_users = total
+            else:
+                new_users = int(
+                    await session.scalar(
+                        select(func.count())
+                        .select_from(User)
+                        .where(User.created_at >= since)
+                    )
+                    or 0
+                )
+
+            group_rows = (
+                await session.execute(
+                    select(User.group_name, func.count())
+                    .where(User.group_name.is_not(None))
+                    .group_by(User.group_name)
+                    .order_by(func.count().desc(), User.group_name)
+                    .limit(max(1, limit))
+                )
+            ).all()
+            faculty_rows = (
+                await session.execute(
+                    select(User.faculty_name, func.count())
+                    .where(User.faculty_name.is_not(None))
+                    .group_by(User.faculty_name)
+                    .order_by(func.count().desc(), User.faculty_name)
+                    .limit(max(1, limit))
+                )
+            ).all()
+
+        return UsersSummary(
+            total=total,
+            students=roles.get("student", 0),
+            teachers=roles.get("teacher", 0),
+            new_users=new_users,
+            top_groups=tuple(
+                (str(name), int(count)) for name, count in group_rows
+            ),
+            top_faculties=tuple(
+                (str(name), int(count)) for name, count in faculty_rows
+            ),
+        )
 
     async def save(self, profile: UserProfile) -> None:
         async with self._session_factory() as session:
