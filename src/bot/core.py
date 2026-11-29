@@ -510,10 +510,10 @@ class BotCore:
         role = Role(profile.role)
         if role is Role.STUDENT:
             target = profile.group_id
-            title = f"👨‍🎓 Группа {profile.group_name}"
+            title = f"Группа {profile.group_name}"
         else:
             target = profile.teacher_id
-            title = f"👨‍🏫 {profile.teacher_name}"
+            title = f"{profile.teacher_name}"
         if target is None:
             return await self._start_onboarding(vk_id)
 

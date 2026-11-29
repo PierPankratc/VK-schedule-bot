@@ -98,7 +98,7 @@ def _lesson_block(number: int, lesson: Lesson, role: Role) -> str:
     kind = lesson.lesson_kind
     title = lesson.subject_title
     subgroup = f" (п/г {lesson.subgroup})" if lesson.subgroup else ""
-    replacement = " 🔁 замена" if lesson.is_replacement else ""
+    replacement = " · замена" if lesson.is_replacement else ""
     room = f"ауд. {lesson.room}" if lesson.room else "ауд. не указана"
 
     lines = [
@@ -106,20 +106,20 @@ def _lesson_block(number: int, lesson: Lesson, role: Role) -> str:
         f"{lesson.start_time}–{lesson.end_time}{replacement}"
     ]
     prefix = f"{kind} · " if kind else ""
-    lines.append(f"📚 {prefix}{title}{subgroup}")
-    lines.append(f"📍 {room}")
+    lines.append(f"{prefix}{title}{subgroup}")
+    lines.append(room)
 
     if role is Role.STUDENT:
         teacher = (
             lesson.teacher_full or lesson.teacher_short or "преподаватель не указан"
         )
-        lines.append(f"👨‍🏫 {teacher}")
+        lines.append(teacher)
     else:
         group = lesson.group_name or "группа не указана"
-        lines.append(f"👥 гр. {group}")
+        lines.append(f"гр. {group}")
 
     if lesson.link:
-        lines.append(f"🔗 {lesson.link}")
+        lines.append(f"Ссылка: {lesson.link}")
     return "\n".join(lines)
 
 
@@ -185,9 +185,9 @@ def _break_block(
 ) -> str:
     """Строка перерыва между парами."""
     if missing:
-        text = f"⏸ Перерыв · {_missing_pairs_text(missing)}"
+        text = f"Перерыв · {_missing_pairs_text(missing)}"
     else:
-        text = "⏸ Перерыв"
+        text = "Перерыв"
     if current_start > previous_end:
         text += f" · {previous_end:%H:%M}–{current_start:%H:%M}"
     return text
@@ -228,22 +228,22 @@ def format_day(
     title: str | None = None,
 ) -> str:
     """Текст расписания на один день (экран под кнопку)."""
-    header = f"📅 {WEEKDAYS[day.weekday()]}, {format_date(day)}"
+    header = f"{WEEKDAYS[day.weekday()]}, {format_date(day)}"
     if title:
         header = f"{title}\n{header}"
     if not lessons:
-        return f"{header}\n\n😴 Занятий нет"
+        return f"{header}\n\nЗанятий нет"
 
     return f"{header}\n\n" + _format_lesson_blocks(lessons, role)
 
 
 def format_week(schedule: Schedule, role: Role, title: str | None = None) -> str:
     """Текст расписания на всю неделю, сгруппированный по дням."""
-    header = "🗓 Расписание на неделю"
+    header = "Расписание на неделю"
     if title and title != "Расписание":
         header = f"{header}\n{title}"
     if not schedule.lessons:
-        return f"{header}\n\n😴 Занятий нет"
+        return f"{header}\n\nЗанятий нет"
 
     by_day: dict[date, list[Lesson]] = {}
     for lesson in schedule.lessons:
@@ -253,7 +253,7 @@ def format_week(schedule: Schedule, role: Role, title: str | None = None) -> str
     for day in sorted(by_day):
         day_lessons = lessons_on(by_day[day], day)
         sections.append(
-            f"📅 {WEEKDAYS[day.weekday()]}, {format_date(day)}\n\n"
+            f"{WEEKDAYS[day.weekday()]}, {format_date(day)}\n\n"
             + _format_lesson_blocks(day_lessons, role)
         )
     return "\n\n".join(sections)
@@ -264,9 +264,9 @@ def default_title(role: Role, schedule: Schedule) -> str:
     info = schedule.info
     if info is not None:
         if role is Role.STUDENT and info.group and info.group.name:
-            return f"👨‍🎓 Группа {info.group.name}"
+            return f"Группа {info.group.name}"
         if role is Role.TEACHER and info.teacher and info.teacher.name:
-            return f"👨‍🏫 {info.teacher.name}"
+            return f"{info.teacher.name}"
     return "Расписание"
 
 

@@ -134,9 +134,29 @@ def test_format_day_student() -> None:
 
     assert "Вторник" in text
     assert "п/г 1" in text and "п/г 2" in text
-    assert "📍 ауд. Б-304" in text
-    assert "👨‍🏫 Волков А. А." in text
+    assert "ауд. Б-304" in text
+    assert "Волков А. А." in text
     assert "замена" in text
+
+
+def test_schedule_uses_only_clock_icon() -> None:
+    tuesday = lessons_on(make_schedule().lessons, date(2026, 11, 10))
+    text = format_day(tuesday, date(2026, 11, 10), Role.STUDENT)
+
+    assert "🕘" in text
+    for icon in (
+        "📚",
+        "📍",
+        "👨‍🏫",
+        "👥",
+        "🔗",
+        "🔁",
+        "📅",
+        "😴",
+        "⏸",
+        "🗓",
+    ):
+        assert icon not in text
 
 
 def test_format_day_numbers_lessons_by_time_slot() -> None:
@@ -220,7 +240,7 @@ def test_format_day_empty() -> None:
 
 def test_format_week_groups_by_day() -> None:
     text = format_week(make_schedule(), Role.STUDENT, "Группа 26-ПМбо-1")
-    assert "🗓 Расписание на неделю" in text
+    assert "Расписание на неделю" in text
     assert "Понедельник" in text and "Вторник" in text
     assert "Математический анализ" in text
     assert "Web-программирование" in text
