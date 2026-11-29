@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest_asyncio
 
-from src.api.schemas import Schedule
+from src.api.schemas import Lesson, Schedule
 from src.db.schedule_repository import ScheduleRepository, SemesterKey
 from src.db.sqlite_db import SqliteDatabase
 from src.services.schedule_service import (
@@ -137,6 +137,74 @@ def test_format_day_student() -> None:
     assert "Б-304" in text
     assert "Волков А. А." in text
     assert "замена" in text
+
+
+def test_format_day_numbers_lessons_by_time_slot() -> None:
+    lessons = [
+        Lesson.model_validate(
+            _lesson(
+                1, "2026-11-09", "10:10", "11:40",
+                "лек Математический анализ", "Б-310",
+                "Землякова И. В.", "26-ПМбо-1",
+            )
+        ),
+        Lesson.model_validate(
+            _lesson(
+                2, "2026-11-09", "11:50", "13:20",
+                "пр История", "А-101",
+                "Ганжа Н. В.", "26-ПМбо-1",
+            )
+        ),
+        Lesson.model_validate(
+            _lesson(
+                3, "2026-11-09", "15:40", "17:10",
+                "лаб Web-программирование", "Б-304",
+                "Волков А. А.", "26-ПМбо-1",
+            )
+        ),
+    ]
+
+    text = format_day(lessons, date(2026, 11, 9), Role.STUDENT)
+
+    assert "2. 10:10–11:40" in text
+    assert "3. 11:50–13:20" in text
+    assert "5. 15:40–17:10" in text
+    assert "4 пара отсутствует" in text
+    assert "Перерыв" in text
+
+
+def test_format_day_marks_long_break_between_adjacent_pairs() -> None:
+    lessons = [
+        Lesson.model_validate(
+            _lesson(
+                1, "2026-11-09", "11:50", "13:20",
+                "пр История", "А-101",
+                "Ганжа Н. В.", "26-ПМбо-1",
+            )
+        ),
+        Lesson.model_validate(
+            _lesson(
+                2, "2026-11-09", "14:00", "15:30",
+                "лек Философия", "Б-201",
+                "Иванов И. И.", "26-ПМбо-1",
+            )
+        ),
+    ]
+
+    text = format_day(lessons, date(2026, 11, 9), Role.STUDENT)
+
+    assert "3. 11:50–13:20" in text
+    assert "4. 14:00–15:30" in text
+    assert "Перерыв" in text
+    assert "13:20–14:00" in text
+
+
+def test_subgroup_lessons_share_pair_number() -> None:
+    tuesday = lessons_on(make_schedule().lessons, date(2026, 11, 10))
+
+    text = format_day(tuesday, date(2026, 11, 10), Role.STUDENT)
+
+    assert text.count("1. 08:30–10:00") == 2
 
 
 def test_format_day_teacher_shows_group() -> None:
