@@ -134,8 +134,8 @@ def test_format_day_student() -> None:
 
     assert "Вторник" in text
     assert "п/г 1" in text and "п/г 2" in text
-    assert "Б-304" in text
-    assert "Волков А. А." in text
+    assert "📍 ауд. Б-304" in text
+    assert "👨‍🏫 Волков А. А." in text
     assert "замена" in text
 
 
@@ -166,14 +166,14 @@ def test_format_day_numbers_lessons_by_time_slot() -> None:
 
     text = format_day(lessons, date(2026, 11, 9), Role.STUDENT)
 
-    assert "2. 10:10–11:40" in text
-    assert "3. 11:50–13:20" in text
-    assert "5. 15:40–17:10" in text
+    assert "🕘 2 пара · 10:10–11:40" in text
+    assert "🕘 3 пара · 11:50–13:20" in text
+    assert "🕘 5 пара · 15:40–17:10" in text
     assert "4 пара отсутствует" in text
     assert "Перерыв" in text
 
 
-def test_format_day_marks_long_break_between_adjacent_pairs() -> None:
+def test_format_day_hides_break_shorter_than_hour() -> None:
     lessons = [
         Lesson.model_validate(
             _lesson(
@@ -193,10 +193,10 @@ def test_format_day_marks_long_break_between_adjacent_pairs() -> None:
 
     text = format_day(lessons, date(2026, 11, 9), Role.STUDENT)
 
-    assert "3. 11:50–13:20" in text
-    assert "4. 14:00–15:30" in text
-    assert "Перерыв" in text
-    assert "13:20–14:00" in text
+    assert "🕘 3 пара · 11:50–13:20" in text
+    assert "🕘 4 пара · 14:00–15:30" in text
+    assert "Перерыв" not in text
+    assert "13:20–14:00" not in text
 
 
 def test_subgroup_lessons_share_pair_number() -> None:
@@ -204,7 +204,7 @@ def test_subgroup_lessons_share_pair_number() -> None:
 
     text = format_day(tuesday, date(2026, 11, 10), Role.STUDENT)
 
-    assert text.count("1. 08:30–10:00") == 2
+    assert text.count("🕘 1 пара · 08:30–10:00") == 2
 
 
 def test_format_day_teacher_shows_group() -> None:
@@ -220,6 +220,7 @@ def test_format_day_empty() -> None:
 
 def test_format_week_groups_by_day() -> None:
     text = format_week(make_schedule(), Role.STUDENT, "Группа 26-ПМбо-1")
+    assert "🗓 Расписание на неделю" in text
     assert "Понедельник" in text and "Вторник" in text
     assert "Математический анализ" in text
     assert "Web-программирование" in text

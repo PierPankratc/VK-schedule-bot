@@ -64,8 +64,8 @@ PAIR_SLOTS = (
 )
 PAIR_NUMBERS = {number for number, _, _ in PAIR_SLOTS}
 
-# Перерыв больше этого значения показываем отдельной строкой.
-LONG_BREAK_MINUTES = 20
+# Перерыв короче часа не показываем.
+MIN_BREAK_MINUTES = 60
 
 
 class Role(str, Enum):
@@ -101,21 +101,25 @@ def _lesson_block(number: int, lesson: Lesson, role: Role) -> str:
     replacement = " 🔁 замена" if lesson.is_replacement else ""
     room = f"ауд. {lesson.room}" if lesson.room else "ауд. не указана"
 
-    lines = [f"{number}. {lesson.start_time}–{lesson.end_time}{replacement}"]
-    prefix = f"{kind}: " if kind else ""
-    lines.append(f"   {prefix}{title}{subgroup}")
+    lines = [
+        f"🕘 {number} пара · "
+        f"{lesson.start_time}–{lesson.end_time}{replacement}"
+    ]
+    prefix = f"{kind} · " if kind else ""
+    lines.append(f"📚 {prefix}{title}{subgroup}")
+    lines.append(f"📍 {room}")
 
     if role is Role.STUDENT:
         teacher = (
             lesson.teacher_full or lesson.teacher_short or "преподаватель не указан"
         )
-        lines.append(f"   {room} · {teacher}")
+        lines.append(f"👨‍🏫 {teacher}")
     else:
         group = lesson.group_name or "группа не указана"
-        lines.append(f"   {room} · гр. {group}")
+        lines.append(f"👥 гр. {group}")
 
     if lesson.link:
-        lines.append(f"   🔗 {lesson.link}")
+        lines.append(f"🔗 {lesson.link}")
     return "\n".join(lines)
 
 
@@ -181,11 +185,11 @@ def _break_block(
 ) -> str:
     """Строка перерыва между парами."""
     if missing:
-        text = f"⏸ Перерыв: {_missing_pairs_text(missing)}"
+        text = f"⏸ Перерыв · {_missing_pairs_text(missing)}"
     else:
         text = "⏸ Перерыв"
     if current_start > previous_end:
-        text += f" ({previous_end:%H:%M}–{current_start:%H:%M})"
+        text += f" · {previous_end:%H:%M}–{current_start:%H:%M}"
     return text
 
 
@@ -203,7 +207,7 @@ def _format_lesson_blocks(lessons: list[Lesson], role: Role) -> str:
             gap_minutes = (
                 group_start - previous_end
             ).total_seconds() / 60
-            if missing or gap_minutes > LONG_BREAK_MINUTES:
+            if gap_minutes >= MIN_BREAK_MINUTES:
                 parts.append(
                     _break_block(previous_end, group_start, missing)
                 )
@@ -235,7 +239,9 @@ def format_day(
 
 def format_week(schedule: Schedule, role: Role, title: str | None = None) -> str:
     """Текст расписания на всю неделю, сгруппированный по дням."""
-    header = title or "Расписание на неделю"
+    header = "🗓 Расписание на неделю"
+    if title and title != "Расписание":
+        header = f"{header}\n{title}"
     if not schedule.lessons:
         return f"{header}\n\n😴 Занятий нет"
 
