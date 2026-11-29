@@ -220,15 +220,15 @@ def teachers_keyboard(teachers: Sequence[Teacher], page: int = 0) -> KeyboardSpe
 def main_menu_keyboard(show_admin: bool = False) -> KeyboardSpec:
     rows = [
         (
-            ButtonSpec("📅 На сегодня", make_payload(Action.TODAY), "primary"),
-            ButtonSpec("📆 На завтра", make_payload(Action.TOMORROW), "primary"),
+            ButtonSpec("📅 На сегодня", make_payload(Action.TODAY), "positive"),
+            ButtonSpec("📆 На завтра", make_payload(Action.TOMORROW), "positive"),
         ),
         (
-            ButtonSpec("🗓 На эту неделю", make_payload(Action.WEEK), "primary"),
+            ButtonSpec("🗓 На эту неделю", make_payload(Action.WEEK), "positive"),
             ButtonSpec(
                 "⏭ На следующую неделю",
                 make_payload(Action.NEXT_WEEK),
-                "primary",
+                "positive",
             ),
         ),
         (

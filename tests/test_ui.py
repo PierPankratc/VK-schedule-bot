@@ -156,6 +156,24 @@ def test_back_buttons_point_to_previous_steps() -> None:
     assert _back_value(groups) == "courses"
 
 
+def test_schedule_buttons_are_green() -> None:
+    schedule_actions = {
+        Action.TODAY,
+        Action.TOMORROW,
+        Action.WEEK,
+        Action.NEXT_WEEK,
+    }
+    menu = main_menu_keyboard()
+
+    colors = {
+        button.color
+        for button in menu.buttons()
+        if _action(button) in schedule_actions
+    }
+
+    assert colors == {"positive"}
+
+
 def test_main_menu_rows_layout() -> None:
     menu = main_menu_keyboard()
     rows = [[_action(button) for button in row] for row in menu.rows]
